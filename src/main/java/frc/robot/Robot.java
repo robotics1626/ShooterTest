@@ -12,6 +12,9 @@ import com.revrobotics.spark.SparkClosedLoopController;
 import com.revrobotics.spark.SparkFlex;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
 
+import edu.wpi.first.networktables.DoublePublisher;
+import edu.wpi.first.networktables.NetworkTable;
+import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.wpilibj.TimedRobot;
 
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
@@ -58,6 +61,13 @@ public class Robot extends TimedRobot {
 
   private SparkClosedLoopController m_closedLoopController;
 
+  DoublePublisher ns_Speed;
+  DoublePublisher ns_Output;
+  DoublePublisher ns_Smooth;
+  DoublePublisher ns_Voltage;
+  DoublePublisher ns_Current;
+  DoublePublisher ns_Temperature;
+
   /** Called once at the beginning of the robot program. */
   public Robot() {
     m_motor1 = new SparkFlex(kMotorCANId1, MotorType.kBrushless);
@@ -84,6 +94,15 @@ public class Robot extends TimedRobot {
     m_motor1.configure(m_config1, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
     m_motor2.configure(m_config2, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
 
+    NetworkTableInstance inst = NetworkTableInstance.getDefault();
+    NetworkTable table = inst.getTable("shooter");
+
+    ns_Speed = table.getDoubleTopic("speed").publish();
+    ns_Output = table.getDoubleTopic("output").publish();
+    ns_Smooth = table.getDoubleTopic("smooth").publish();
+    ns_Voltage = table.getDoubleTopic("voltage").publish();
+    ns_Current = table.getDoubleTopic("voltage").publish();
+    ns_Temperature = table.getDoubleTopic("temperature").publish();
   }
 
   /*
@@ -94,10 +113,24 @@ public class Robot extends TimedRobot {
   public void robotPeriodic() {
     try {
       double rpms = m_motor1.getEncoder().getVelocity();
+      double output = m_motor1.getAppliedOutput();
+      double volts = m_motor1.getBusVoltage();
+      double temp = m_motor1.getMotorTemperature();
+      double current = m_motor1.getOutputCurrent();
+
       displayedRPMs = (weight*displayedRPMs) + ((1-weight)*rpms);
+
       SmartDashboard.putString("DB/String 5", String.format("Rpms: %.1f", displayedRPMs));
-      SmartDashboard.putString("DB/String 6", String.format("kP: %.1f", last_kP));
-      SmartDashboard.putString("DB/String 7", String.format("kF: %.1f", last_kD));
+      SmartDashboard.putString("DB/String 6", String.format("kP: %.6f", last_kP));
+      SmartDashboard.putString("DB/String 7", String.format("kD: %.6f", last_kD));
+
+      ns_Output.set(output);
+      ns_Speed.set(rpms);
+      ns_Smooth.set(displayedRPMs);
+      ns_Voltage.set(volts);
+      ns_Temperature.set(temp);
+      ns_Current.set(current);
+
     } catch (Exception e) {
       SmartDashboard.putString("DB/String 5", "Error");
       System.err.println("RPM Error: " + e.toString());
@@ -114,7 +147,7 @@ public class Robot extends TimedRobot {
     try {
       String s_rpms = SmartDashboard.getString("DB/String 0", "0");
       String s_kP = SmartDashboard.getString("DB/String 1", Double.toString(kP_Velocity));
-      String s_kD = SmartDashboard.getString("DB/String 1", Double.toString(kD_Velocity));
+      String s_kD = SmartDashboard.getString("DB/String 2", Double.toString(kD_Velocity));
 
       rpms = Double.parseDouble(s_rpms);
       kP = Double.parseDouble(s_kP);
